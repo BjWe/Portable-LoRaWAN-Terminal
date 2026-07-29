@@ -1,0 +1,11 @@
+# Copy this file to /poi/gateways.yaml on the SD card.
+pois:
+  - name: "Gateway Bonn"
+    latitude: 50.73743
+    longitude: 7.09821
+    color: "E05252"
+
+  - name: "Gateway Cologne"
+    latitude: 50.93753
+    longitude: 6.96028
+    color: "4F7CFF"

@@ -1,0 +1,31 @@
+# Copy this file to /maps/servers.yaml on the SD card.
+# Use only providers that explicitly permit device/offline caching.
+# `attribution` is the credit line shown on the map; each provider requires its
+# own wording, so set it per server (leave empty to show no credit).
+servers:
+  - name: "OpenStreetMap"
+    folder: "osm"
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    attribution: "© OpenStreetMap contributors"
+    format: "png"
+    min_zoom: 2
+    max_zoom: 19
+    enabled: true
+
+  - name: "Streets"
+    folder: "streets"
+    url: "https://maps.example.net/streets/{z}/{x}/{y}.jpg"
+    attribution: "© Example Maps"
+    format: "jpg"
+    min_zoom: 5
+    max_zoom: 17
+    enabled: true
+
+  - name: "Terrain"
+    folder: "terrain"
+    url: "https://maps.example.net/terrain/{z}/{x}/{y}.jpg"
+    attribution: "© Example Maps, SRTM"
+    format: "jpg"
+    min_zoom: 5
+    max_zoom: 15
+    enabled: true
