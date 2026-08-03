@@ -489,7 +489,7 @@ ST7789 with rotation 1 and the same bus pins.
 The project was compiled successfully for the T-Deck Plus (`tdeck-plus`
 environment) with PlatformIO Core 6.1.19 on 3 August 2026:
 
-- Firmware: 1,538,085 bytes (23.5 % of the app partition)
+- Firmware: 1,538,069 bytes (23.5 % of the app partition)
 - Static RAM: 224,244 bytes (68.4 %)
 - Result: `SUCCESS`
 
