@@ -26,6 +26,13 @@ constexpr uint16_t SUB_TAB_CONTENT_HEIGHT = TAB_CONTENT_HEIGHT - SUB_TAB_BAR_HEI
 // Height of the buttons on the bottom row of a page (Clear, Save, ...).
 constexpr uint16_t ACTION_BUTTON_HEIGHT = 32;
 
+// Transient uplink notification floating above the tab bar. Two text lines
+// (montserrat 12 + 10) plus the card padding.
+constexpr uint16_t SNACKBAR_HEIGHT = 46;
+
+// Gap between the snackbar and the tab bar below it.
+constexpr uint16_t SNACKBAR_MARGIN = 6;
+
 // The log text area fills its sub-tab minus padding, the action button row and
 // the SD status line below it.
 constexpr uint16_t LOG_AREA_HEIGHT =

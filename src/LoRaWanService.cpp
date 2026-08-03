@@ -45,13 +45,14 @@ bool LoRaWanService::requestClass(TargetClass targetClass) {
 }
 
 bool LoRaWanService::requestSend(const uint8_t* payload, uint8_t length, uint8_t port,
-                                 bool confirmed) {
+                                 bool confirmed, bool notify) {
   if (status().promiscuous) return false;
   if ((!payload && length) || port == 0 || port > 223) return false;
   RadioCommand command{};
   command.type = RadioCommandType::SEND;
   command.port = port;
   command.confirmed = confirmed;
+  command.notify = notify;
   command.length = length;
   if (length) memcpy(command.payload, payload, length);
   return xQueueSend(commandQueue_, &command, 0) == pdPASS;
@@ -65,6 +66,16 @@ bool LoRaWanService::requestPromiscuous(bool enabled, uint8_t channel, uint8_t d
   command.sniffChannel = channel;
   command.sniffDataRate = dataRate;
   return xQueueSend(commandQueue_, &command, 0) == pdPASS;
+}
+
+bool LoRaWanService::consumeTxOutcome(TxOutcome& outcome) {
+  if (!statusMutex_) return false;
+  xSemaphoreTake(statusMutex_, portMAX_DELAY);
+  const bool pending = txOutcomePending_;
+  if (pending) outcome = txOutcome_;
+  txOutcomePending_ = false;
+  xSemaphoreGive(statusMutex_);
+  return pending;
 }
 
 RadioStatus LoRaWanService::status() const {
@@ -242,6 +253,13 @@ void LoRaWanService::setClass(TargetClass targetClass) {
 void LoRaWanService::send(const RadioCommand& command) {
   if (!node_.isActivated()) {
     setMessage(RADIOLIB_ERR_NETWORK_NOT_JOINED, "Send rejected: not joined");
+    if (command.notify) {
+      TxOutcome rejected{};
+      rejected.confirmed = command.confirmed;
+      rejected.port = command.port;
+      rejected.result = RADIOLIB_ERR_NETWORK_NOT_JOINED;
+      publishTxOutcome(rejected);
+    }
     return;
   }
 
@@ -307,6 +325,29 @@ void LoRaWanService::send(const RadioCommand& command) {
   } else {
     snprintf(status_.message, sizeof(status_.message), "Send failed: %s (%d)", resultName(state), state);
   }
+  xSemaphoreGive(statusMutex_);
+
+  if (command.notify) {
+    TxOutcome outcome{};
+    outcome.confirmed = command.confirmed;
+    // sendReceive() returns the Rx window a downlink was received in (1 or 2),
+    // 0 when both windows stayed empty. The ACK bit only appears on a downlink,
+    // so a confirmed uplink without one was not acknowledged.
+    outcome.rxWindow = state > 0 ? static_cast<uint8_t>(state) : 0;
+    outcome.acknowledged = state > 0 && downlinkEvent.confirming;
+    outcome.port = command.port;
+    outcome.dataRate = uplinkEvent.datarate;
+    outcome.rssi = rssi;
+    outcome.snr = snr;
+    outcome.result = state < 0 ? state : RADIOLIB_ERR_NONE;
+    publishTxOutcome(outcome);
+  }
+}
+
+void LoRaWanService::publishTxOutcome(const TxOutcome& outcome) {
+  xSemaphoreTake(statusMutex_, portMAX_DELAY);
+  txOutcome_ = outcome;
+  txOutcomePending_ = true;
   xSemaphoreGive(statusMutex_);
 }
 

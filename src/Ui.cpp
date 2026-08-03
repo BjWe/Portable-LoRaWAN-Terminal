@@ -257,6 +257,7 @@ void Ui::loop() {
     // rebuild so they cannot outlive the widgets they refer to.
     closePoiEditor();
     closeTxBoardEditor();
+    destroySnackbar();  // Carries theme colours; rebuilt on the next uplink.
     // Keep screen-level input objects such as the trackball cursor alive.
     if (rootTabs_) lv_obj_del(rootTabs_);
     rootTabs_ = nullptr;
@@ -269,6 +270,9 @@ void Ui::loop() {
       if (systemTabs_) lv_tabview_set_act(systemTabs_, SYSTEM_TAB_SD, LV_ANIM_OFF);
     }
   }
+  // Uplink feedback is independent of the visible tab: the radio task may take
+  // seconds to finish, by which time the user can be anywhere in the interface.
+  pollTxOutcome();
   // Only the visible tab is refreshed. Formatting the log/RX text and rendering
   // the map are by far the most expensive periodic work, and none of it is
   // observable while another tab is on screen.
@@ -1585,6 +1589,114 @@ void Ui::showMessage(const char* message, bool error) {
   lv_obj_set_style_text_color(statusMessage_, error ? ERROR : PRIMARY, 0);
 }
 
+void Ui::pollTxOutcome() {
+  TxOutcome outcome{};
+  if (radio_.consumeTxOutcome(outcome)) showTxOutcome(outcome);
+  if (snackbar_ && !lv_obj_has_flag(snackbar_, LV_OBJ_FLAG_HIDDEN) &&
+      millis() - snackbarShownAt_ >= snackbarDurationMs_) {
+    hideSnackbar();
+  }
+}
+
+void Ui::showTxPending(uint8_t port, bool confirmed) {
+  char title[64];
+  char detail[64];
+  snprintf(title, sizeof(title), LV_SYMBOL_UPLOAD " Sending on FPort %u...", port);
+  snprintf(detail, sizeof(detail), "%s uplink, waiting for RX1 / RX2",
+           confirmed ? "Confirmed" : "Unconfirmed");
+  // A confirmed uplink may be retransmitted before the ACK arrives, so keep
+  // this up long enough to bridge the wait; the outcome replaces it as soon as
+  // the radio task reports back.
+  showSnackbar(title, detail, ACCENT, 15000);
+}
+
+void Ui::showTxOutcome(const TxOutcome& outcome) {
+  // Shared detail line: uplink port and data rate, followed by the downlink
+  // signal whenever one of the two Rx windows actually delivered something.
+  char detail[64];
+  char dataRate[8] = "DR--";
+  if (outcome.dataRate >= 0) snprintf(dataRate, sizeof(dataRate), "DR%d", outcome.dataRate);
+  if (outcome.rxWindow) {
+    char rssi[12] = "-- dBm";
+    char snr[16] = "SNR --";
+    if (!isnan(outcome.rssi)) snprintf(rssi, sizeof(rssi), "%.0f dBm", outcome.rssi);
+    if (!isnan(outcome.snr)) snprintf(snr, sizeof(snr), "SNR %.1f dB", outcome.snr);
+    snprintf(detail, sizeof(detail), "FPort %u / %s / %s / %s", outcome.port, dataRate, rssi, snr);
+  } else {
+    snprintf(detail, sizeof(detail), "FPort %u / %s / no downlink", outcome.port, dataRate);
+  }
+
+  char title[64];
+  lv_color_t color = PRIMARY;
+  uint32_t durationMs = 4000;
+  if (outcome.result < 0) {
+    color = ERROR;
+    durationMs = 6000;
+    snprintf(title, sizeof(title), LV_SYMBOL_CLOSE " Send failed");
+    snprintf(detail, sizeof(detail), "FPort %u / %s (%d)", outcome.port,
+             LoRaWanService::resultName(outcome.result), outcome.result);
+  } else if (outcome.confirmed && outcome.acknowledged) {
+    snprintf(title, sizeof(title), LV_SYMBOL_OK " ACK received in RX%u", outcome.rxWindow);
+  } else if (outcome.confirmed && outcome.rxWindow) {
+    // A downlink arrived but without the ACK bit, so the uplink is unconfirmed.
+    color = ERROR;
+    durationMs = 6000;
+    snprintf(title, sizeof(title), LV_SYMBOL_WARNING " No ACK (RX%u downlink)", outcome.rxWindow);
+  } else if (outcome.confirmed) {
+    color = ERROR;
+    durationMs = 6000;
+    snprintf(title, sizeof(title), LV_SYMBOL_WARNING " No ACK received");
+  } else if (outcome.rxWindow) {
+    snprintf(title, sizeof(title), LV_SYMBOL_OK " Sent / downlink in RX%u", outcome.rxWindow);
+  } else {
+    color = ACCENT;
+    snprintf(title, sizeof(title), LV_SYMBOL_OK " Uplink sent (unconfirmed)");
+  }
+  showSnackbar(title, detail, color, durationMs);
+}
+
+void Ui::showSnackbar(const char* title, const char* detail, lv_color_t color,
+                      uint32_t durationMs) {
+  if (!snackbar_) {
+    // The snackbar lives on the top layer so it floats above whichever tab is
+    // on screen; it must not swallow touches meant for the widgets underneath.
+    snackbar_ = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(snackbar_, UiLayout::TAB_CONTENT_WIDTH - 2 * UiLayout::TAB_PADDING,
+                    UiLayout::SNACKBAR_HEIGHT);
+    lv_obj_align(snackbar_, LV_ALIGN_BOTTOM_MID, 0,
+                 -(UiLayout::TAB_BAR_HEIGHT + UiLayout::SNACKBAR_MARGIN));
+    lv_obj_clear_flag(snackbar_, LV_OBJ_FLAG_CLICKABLE);
+    styleCard(snackbar_);
+    lv_obj_set_style_border_width(snackbar_, 2, 0);
+    lv_obj_set_style_shadow_color(snackbar_, lv_color_black(), 0);
+    lv_obj_set_style_shadow_opa(snackbar_, LV_OPA_40, 0);
+    lv_obj_set_style_shadow_width(snackbar_, 12, 0);
+    snackbarTitle_ = label(snackbar_, "", &lv_font_montserrat_12, TEXT);
+    lv_obj_align(snackbarTitle_, LV_ALIGN_TOP_LEFT, 0, 0);
+    snackbarDetail_ = label(snackbar_, "", &lv_font_montserrat_10, TEXT_MUTED);
+    lv_obj_align(snackbarDetail_, LV_ALIGN_TOP_LEFT, 0, 16);
+  }
+  setLabelText(snackbarTitle_, title);
+  setLabelText(snackbarDetail_, detail);
+  setTextColor(snackbarTitle_, color);
+  lv_obj_set_style_border_color(snackbar_, color, 0);
+  lv_obj_clear_flag(snackbar_, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(snackbar_);
+  snackbarShownAt_ = millis();
+  snackbarDurationMs_ = durationMs;
+}
+
+void Ui::hideSnackbar() {
+  if (snackbar_) lv_obj_add_flag(snackbar_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void Ui::destroySnackbar() {
+  if (snackbar_) lv_obj_del(snackbar_);
+  snackbar_ = nullptr;
+  snackbarTitle_ = nullptr;
+  snackbarDetail_ = nullptr;
+}
+
 bool Ui::normalizeHex(const char* input, char* output, size_t digits) {
   if (!input || !output) return false;
   size_t written = 0;
@@ -1633,8 +1745,12 @@ void Ui::sendEvent(lv_event_t*) {
   instance_->config_.payloadMode = lv_dropdown_get_selected(instance_->payloadMode_) == 0
                                       ? PayloadMode::ASCII : PayloadMode::Hex;
   instance_->store_.saveConfig(instance_->config_);
-  if (!instance_->radio_.requestSend(payload, length, port, confirmed)) {
+  if (!instance_->radio_.requestSend(payload, length, port, confirmed, true)) {
     instance_->showMessage("Send request rejected or queue full.", true);
+    instance_->showSnackbar(LV_SYMBOL_CLOSE " Send rejected", "Radio busy or command queue full",
+                            ERROR, 5000);
+  } else {
+    instance_->showTxPending(port, confirmed);
   }
 }
 
@@ -1807,10 +1923,13 @@ void Ui::txBoardEvent(lv_event_t* event) {
     instance_->showMessage("TX button contains invalid HEX.", true);
     return;
   }
-  if (!instance_->radio_.requestSend(payload, length, entry.port, entry.confirmed)) {
+  if (!instance_->radio_.requestSend(payload, length, entry.port, entry.confirmed, true)) {
     instance_->showMessage("TX board send rejected; join first.", true);
+    instance_->showSnackbar(LV_SYMBOL_CLOSE " Send rejected", "Radio busy or command queue full",
+                            ERROR, 5000);
   } else {
     instance_->showMessage("TX board uplink queued.");
+    instance_->showTxPending(entry.port, entry.confirmed);
   }
 }
 

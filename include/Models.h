@@ -131,6 +131,20 @@ struct RadioStatus {
   uint8_t promiscuousDataRate = 5;
 };
 
+// Result of one uplink attempt, reported back to whoever asked for feedback
+// (see RadioCommand::notify). The device UI turns this into a short snackbar so
+// a confirmed uplink can be judged on the spot instead of only in the log.
+struct TxOutcome {
+  bool confirmed = false;     // The uplink asked the network for an ACK.
+  bool acknowledged = false;  // The downlink carried the ACK bit.
+  uint8_t rxWindow = 0;       // 1 or 2; 0 when no downlink arrived at all.
+  uint8_t port = 0;           // Uplink FPort.
+  int8_t dataRate = -1;       // Uplink data rate.
+  float rssi = NAN;           // Downlink signal, NaN without a downlink.
+  float snr = NAN;
+  int16_t result = 0;  // RadioLib state; negative means the uplink failed.
+};
+
 struct PacketLogEntry {
   uint32_t timestampMs = 0;
   LogDirection direction = LogDirection::SYSTEM;
@@ -157,6 +171,9 @@ struct RadioCommand {
   TargetClass targetClass = TargetClass::A;
   uint8_t port = 1;
   bool confirmed = false;
+  // Publish a TxOutcome once the uplink finished. Only set for sends the user
+  // triggered on the device, so background uplinks (tracker, web) stay silent.
+  bool notify = false;
   uint8_t length = 0;
   uint8_t payload[255] = {};
   uint8_t sniffChannel = 0;
