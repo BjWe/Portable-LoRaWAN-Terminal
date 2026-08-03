@@ -24,6 +24,8 @@ class DisplayManager {
   lv_disp_drv_t displayDriver_{};
   lv_color_t* buffer1_ = nullptr;
   uint32_t previousTick_ = 0;
+  // Set when a flush had to be dropped because another SPI user held the bus.
+  bool redrawPending_ = false;
   DisplaySettings powerSettings_{};
   uint8_t appliedBrightness_ = UINT8_MAX;
   static DisplayManager* instance_;

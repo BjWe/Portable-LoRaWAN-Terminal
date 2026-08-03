@@ -64,6 +64,11 @@ windows:
 | `Uplink sent (unconfirmed)` | Nothing was expected back, so delivery is unknown. |
 | `Send failed` | The uplink itself failed; the RadioLib reason is shown. |
 
+While the uplink is on air the radio owns the shared SPI bus, so the panel keeps
+showing the "sending" snackbar unchanged until the result is in — that is the
+radio working, not a hung interface. See
+[Shared SPI bus](architecture.md#shared-spi-bus).
+
 The second line carries the uplink FPort and data rate, plus RSSI and SNR of
 the downlink whenever one was received. Without a downlink there is no signal
 measurement to show, because RSSI and SNR describe reception on the device, not

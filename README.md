@@ -308,6 +308,10 @@ back at all. The second line adds the FPort, the data rate, and the RSSI/SNR of
 the downlink when one was received. Failures show the RadioLib reason, for
 example `duty cycle wait` or `not joined`.
 
+While the uplink is on air, the radio holds the shared SPI bus and the panel
+keeps showing the "sending" snackbar unchanged; the screen is repainted once the
+send is over. Input and the web interface stay responsive throughout.
+
 The snackbar is limited to sends the user triggers on the device. GPS tracker
 and web-interface uplinks stay silent and are only recorded in the packet log.
 See [docs/lorawan.md](docs/lorawan.md#uplink-feedback) for the full message
@@ -485,7 +489,7 @@ ST7789 with rotation 1 and the same bus pins.
 The project was compiled successfully for the T-Deck Plus (`tdeck-plus`
 environment) with PlatformIO Core 6.1.19 on 3 August 2026:
 
-- Firmware: 1,537,997 bytes (23.5 % of the app partition)
+- Firmware: 1,538,085 bytes (23.5 % of the app partition)
 - Static RAM: 224,244 bytes (68.4 %)
 - Result: `SUCCESS`
 

@@ -1608,6 +1608,10 @@ void Ui::showTxPending(uint8_t port, bool confirmed) {
   // this up long enough to bridge the wait; the outcome replaces it as soon as
   // the radio task reports back.
   showSnackbar(title, detail, ACCENT, 15000);
+  // Put it on the panel now. The caller queues the uplink immediately after,
+  // and the radio task then owns the SPI bus for seconds -- an ordinary
+  // invalidate would only be flushed once the send is already over.
+  lv_refr_now(lv_disp_get_default());
 }
 
 void Ui::showTxOutcome(const TxOutcome& outcome) {
@@ -1745,12 +1749,13 @@ void Ui::sendEvent(lv_event_t*) {
   instance_->config_.payloadMode = lv_dropdown_get_selected(instance_->payloadMode_) == 0
                                       ? PayloadMode::ASCII : PayloadMode::Hex;
   instance_->store_.saveConfig(instance_->config_);
+  // Draw the pending state before the uplink is queued: from that moment on the
+  // radio task holds the SPI bus and nothing reaches the display.
+  instance_->showTxPending(port, confirmed);
   if (!instance_->radio_.requestSend(payload, length, port, confirmed, true)) {
     instance_->showMessage("Send request rejected or queue full.", true);
     instance_->showSnackbar(LV_SYMBOL_CLOSE " Send rejected", "Radio busy or command queue full",
                             ERROR, 5000);
-  } else {
-    instance_->showTxPending(port, confirmed);
   }
 }
 
@@ -1923,13 +1928,12 @@ void Ui::txBoardEvent(lv_event_t* event) {
     instance_->showMessage("TX button contains invalid HEX.", true);
     return;
   }
+  instance_->showMessage("TX board uplink queued.");
+  instance_->showTxPending(entry.port, entry.confirmed);
   if (!instance_->radio_.requestSend(payload, length, entry.port, entry.confirmed, true)) {
     instance_->showMessage("TX board send rejected; join first.", true);
     instance_->showSnackbar(LV_SYMBOL_CLOSE " Send rejected", "Radio busy or command queue full",
                             ERROR, 5000);
-  } else {
-    instance_->showMessage("TX board uplink queued.");
-    instance_->showTxPending(entry.port, entry.confirmed);
   }
 }
 
