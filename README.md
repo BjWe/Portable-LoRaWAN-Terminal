@@ -20,6 +20,8 @@ Detailed guides: [`docs/README.md`](docs/README.md)
   ASCII/HEX, confirmed/unconfirmed, and value), manageable on the device and on
   the web interface
 - Class A downlinks in RX1/RX2 and continuous Class C downlinks
+- Snackbar feedback for every uplink sent on the device: acknowledgement state
+  of a confirmed uplink, the receive window it arrived in, and RSSI/SNR
 - Display of DevAddr, FCntUp/Down, data rate, ADR, RSSI, and SNR as far as they
   are available for the most recent event
 - Compact battery indicator with voltage and estimated charge level, plus a bar
@@ -160,7 +162,8 @@ Like the profiling build it is compiled out of the normal `tdeck-plus` build
 4. Enable ADR if desired and choose **Save profile**.
 5. Under **Home**, preselect Class A or Class C and press **Join**.
 6. Under **TX**, choose ASCII or HEX, set the port and confirmed switch, and
-   send.
+   send. A snackbar reports whether the uplink was acknowledged, in which
+   receive window, and with what signal quality.
 7. Downlinks and radio values appear on **Home** and under **System → Log**.
 
 ### LoRaWAN profiles
@@ -294,6 +297,25 @@ changing or deleting; **+ Add** creates a new entry. Name, colour, FPort,
 format, confirmed setting, and value are stored in NVS. The same entries can be
 created, edited, deleted, and triggered directly in the **TX Board** section of
 the web interface.
+
+### Uplink feedback
+
+Sending from **TX** or **Board** shows a snackbar above the navigation bar:
+first that the uplink is on air, then the outcome once both receive windows are
+closed. For a confirmed uplink this is the acknowledgement state (`ACK received
+in RX1` / `No ACK received`), for an unconfirmed one whether a downlink came
+back at all. The second line adds the FPort, the data rate, and the RSSI/SNR of
+the downlink when one was received. Failures show the RadioLib reason, for
+example `duty cycle wait` or `not joined`.
+
+While the uplink is on air, the radio holds the shared SPI bus and the panel
+keeps showing the "sending" snackbar unchanged; the screen is repainted once the
+send is over. Input and the web interface stay responsive throughout.
+
+The snackbar is limited to sends the user triggers on the device. GPS tracker
+and web-interface uplinks stay silent and are only recorded in the packet log.
+See [docs/lorawan.md](docs/lorawan.md#uplink-feedback) for the full message
+list.
 
 Trackball: movement drives the cursor, a middle press clicks. The keyboard types
 into the currently focused text field; Enter confirms, Backspace deletes. On
@@ -465,9 +487,9 @@ ST7789 with rotation 1 and the same bus pins.
 ## Build verification
 
 The project was compiled successfully for the T-Deck Plus (`tdeck-plus`
-environment) with PlatformIO Core 6.1.19 on 25 July 2026:
+environment) with PlatformIO Core 6.1.19 on 3 August 2026:
 
-- Firmware: 1,529,061 bytes (23.3 % of the app partition)
+- Firmware: 1,538,085 bytes (23.5 % of the app partition)
 - Static RAM: 224,244 bytes (68.4 %)
 - Result: `SUCCESS`
 

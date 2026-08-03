@@ -115,6 +115,13 @@ class Ui {
   void pollWifiScan();
   bool buildPayload(uint8_t* output, uint8_t& length);
   void showMessage(const char* message, bool error = false);
+  void pollTxOutcome();
+  void showTxPending(uint8_t port, bool confirmed);
+  void showTxOutcome(const TxOutcome& outcome);
+  void showSnackbar(const char* title, const char* detail, lv_color_t color,
+                    uint32_t durationMs);
+  void hideSnackbar();
+  void destroySnackbar();
   void setSdConfigStatus(const char* message, bool error);
   void refreshSdFileList();
   String sdConfigPath() const;
@@ -165,6 +172,14 @@ class Ui {
   lv_obj_t* payloadMode_ = nullptr;
   lv_obj_t* portSpinbox_ = nullptr;
   lv_obj_t* confirmedSwitch_ = nullptr;
+
+  // Transient notification above the tab bar, used to report how an uplink the
+  // user triggered on TX / TX Board actually ended.
+  lv_obj_t* snackbar_ = nullptr;
+  lv_obj_t* snackbarTitle_ = nullptr;
+  lv_obj_t* snackbarDetail_ = nullptr;
+  uint32_t snackbarShownAt_ = 0;
+  uint32_t snackbarDurationMs_ = 0;
 
   lv_obj_t* txBoardEditor_ = nullptr;
   lv_obj_t* txBoardTab_ = nullptr;

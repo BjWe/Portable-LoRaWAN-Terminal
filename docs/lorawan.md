@@ -48,6 +48,35 @@ The TX tab and TX Board support:
 A confirmed uplink requests acknowledgement from the network. It does not
 guarantee application-level processing by the destination.
 
+## Uplink feedback
+
+Every uplink triggered on the device (TX tab or TX Board) reports back in a
+snackbar that appears above the bottom navigation bar. It first shows that the
+uplink is on air, then the result once the radio task has closed both receive
+windows:
+
+| Snackbar | Meaning |
+| --- | --- |
+| `ACK received in RX1/RX2` | The confirmed uplink was acknowledged by the network. |
+| `No ACK received` | Confirmed uplink, but neither receive window delivered an acknowledgement. |
+| `No ACK (RXn downlink)` | A downlink arrived, but without the ACK bit. |
+| `Sent / downlink in RXn` | Unconfirmed uplink that happened to receive a downlink. |
+| `Uplink sent (unconfirmed)` | Nothing was expected back, so delivery is unknown. |
+| `Send failed` | The uplink itself failed; the RadioLib reason is shown. |
+
+While the uplink is on air the radio owns the shared SPI bus, so the panel keeps
+showing the "sending" snackbar unchanged until the result is in — that is the
+radio working, not a hung interface. See
+[Shared SPI bus](architecture.md#shared-spi-bus).
+
+The second line carries the uplink FPort and data rate, plus RSSI and SNR of
+the downlink whenever one was received. Without a downlink there is no signal
+measurement to show, because RSSI and SNR describe reception on the device, not
+at the gateway.
+
+Uplinks from the GPS tracker or the web interface do not raise a snackbar; they
+are visible in **System → Log** as before.
+
 ## Downlinks and counters
 
 The Home, RX, and System → Log tabs expose the latest available:

@@ -25,6 +25,11 @@ FPort adjustment.
 
 Button captions include the FPort, format, and `CONF` or `UNCONF` state.
 
+A short press also raises a snackbar above the navigation bar: first while the
+uplink is on air, then with the result — acknowledgement state for a confirmed
+uplink, receive window, RSSI, and SNR. See
+[Uplink feedback](lorawan.md#uplink-feedback) for the individual messages.
+
 ## Web operation
 
 The **TX Board** section in the web interface can create, edit, delete, and

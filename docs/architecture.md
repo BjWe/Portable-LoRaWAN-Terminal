@@ -29,6 +29,17 @@ devices:
 - LoRa CS: GPIO 9
 - SD CS: GPIO 39
 
+An uplink holds the bus for the complete send/receive cycle, including the wait
+for RX1 and RX2 — several seconds for a confirmed uplink. The display flush
+therefore waits only briefly for the bus and otherwise drops the frame instead
+of stalling the Arduino loop with it; `DisplayManager::loop()` repaints the
+screen as soon as the bus is free again. The panel content is frozen for the
+duration of the uplink, but input, the web server, and the GPS task keep
+running.
+
+Because nothing reaches the panel once the radio owns the bus, the UI draws the
+"sending" snackbar synchronously (`lv_refr_now`) *before* it queues the uplink.
+
 ## Storage
 
 NVS is authoritative during normal operation:

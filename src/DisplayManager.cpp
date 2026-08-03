@@ -4,6 +4,13 @@
 
 DisplayManager* DisplayManager::instance_ = nullptr;
 
+namespace {
+// How long a flush waits for the shared SPI bus before dropping the frame.
+// Long enough to ride out the short holds of the SD card and the map renderer,
+// far short of a LoRaWAN send/receive cycle.
+constexpr uint32_t BUS_WAIT_MS = 20;
+}  // namespace
+
 bool DisplayManager::begin(SemaphoreHandle_t spiMutex) {
   instance_ = this;
   spiMutex_ = spiMutex;
@@ -54,6 +61,14 @@ uint32_t DisplayManager::loop(uint32_t lastActivityMs) {
   const uint32_t now = millis();
   lv_tick_inc(now - previousTick_);
   previousTick_ = now;
+  // Dropped frames leave the panel showing stale content, so repaint everything
+  // as soon as the bus is available. Testing the mutex without holding it is
+  // enough: this is the only task that draws.
+  if (redrawPending_ && (!spiMutex_ || xSemaphoreTake(spiMutex_, 0) == pdTRUE)) {
+    if (spiMutex_) xSemaphoreGive(spiMutex_);
+    redrawPending_ = false;
+    lv_obj_invalidate(lv_scr_act());
+  }
   const uint32_t nextTimerMs = lv_timer_handler();
 
   uint8_t target = powerSettings_.brightness;
@@ -114,7 +129,18 @@ void DisplayManager::flushCallback(lv_disp_drv_t* display, const lv_area_t* area
   }
   const uint16_t width = area->x2 - area->x1 + 1;
   const uint16_t height = area->y2 - area->y1 + 1;
-  if (instance_->spiMutex_) xSemaphoreTake(instance_->spiMutex_, portMAX_DELAY);
+  // The LoRaWAN task owns the shared SPI bus for a whole uplink cycle, which
+  // includes waiting out RX1 and RX2 -- several seconds. Blocking here would
+  // stall the entire main loop with it (input, web server, uplink feedback), so
+  // give up on the frame instead and repaint once the bus is free again.
+  // LVGL flushes one horizontal band at a time. Once a band has been given up,
+  // the frame is incomplete anyway, so the remaining bands do not wait again.
+  const TickType_t wait = instance_->redrawPending_ ? 0 : pdMS_TO_TICKS(BUS_WAIT_MS);
+  if (instance_->spiMutex_ && xSemaphoreTake(instance_->spiMutex_, wait) != pdTRUE) {
+    instance_->redrawPending_ = true;
+    lv_disp_flush_ready(display);
+    return;
+  }
   // LV_COLOR_16_SWAP=1 means the buffer is already big-endian: push it as-is.
   instance_->gfx_->draw16bitBeRGBBitmap(area->x1, area->y1,
                                         reinterpret_cast<uint16_t*>(colors), width, height);
